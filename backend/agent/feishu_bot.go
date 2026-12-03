@@ -11,6 +11,12 @@ import (
 	"unicode/utf8"
 
 	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
+	llmapi "go-stock/backend/data/llm"
+	markdownapi "go-stock/backend/data/markdown"
+	"go-stock/backend/data/notify"
+	toolkit "go-stock/backend/data/toolkit"
+	toolsapi "go-stock/backend/data/tools"
 	"go-stock/backend/logger"
 
 	"github.com/cloudwego/eino/schema"
@@ -465,7 +471,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	directCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 
-	oai := data.NewDeepSeekOpenAi(directCtx, aiConfigId)
+	oai := llmapi.NewDeepSeekOpenAi(directCtx, aiConfigId)
 	if oai == nil {
 		logger.SugaredLogger.Errorf("feishu bot askDirectWithTools: create OpenAi instance failed, aiConfigId=%d", aiConfigId)
 		return ""
@@ -474,7 +480,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	// 加载系统提示词（配置了 sysPromptId 则用配置的，否则用默认）
 	sysPrompt := ""
 	if ai.sysPromptId > 0 {
-		sysPrompt = data.NewPromptTemplateApi().GetPromptTemplateByID(ai.sysPromptId)
+		sysPrompt = assistant.NewPromptTemplateApi().GetPromptTemplateByID(ai.sysPromptId)
 	}
 	if sysPrompt == "" {
 		sysPrompt = "你是一个专业的股票分析助手。请通过工具调用获取实时数据，给出专业的分析。如果无法获取实时数据，请根据你的知识给出参考性分析，并明确说明数据可能不是最新的。"
@@ -491,9 +497,9 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 	}
 
 	// 获取工具：enableTools=true 时按问题相关性过滤；false 时传空（AskAiWithTools 内部降级为 AskAi）
-	var tools []data.Tool
+	var tools []toolkit.Tool
 	if ai.enableTools {
-		tools = data.ToolsForQuestion(question)
+		tools = toolsapi.ToolsForQuestion(question)
 	}
 	logger.SugaredLogger.Infof("feishu bot direct mode: config_id=%d tools=%d thinking=%v session=%s question=%q",
 		aiConfigId, len(tools), ai.thinking, sessionID, truncate(question, 200))
@@ -505,7 +511,7 @@ func (b *FeishuBot) askDirectWithTools(ctx context.Context, ai feishuBotAIConfig
 				logger.SugaredLogger.Errorf("panic in feishu bot askDirectWithTools goroutine: %v", r)
 			}
 		}()
-		data.AskAiWithTools(oai, fmt.Errorf("feishu bot direct"), msg, ch, questionWithTime, tools, ai.thinking)
+		llmapi.AskAiWithTools(oai, fmt.Errorf("feishu bot direct"), msg, ch, questionWithTime, tools, ai.thinking)
 	}()
 
 	// 收集回复：code!=0 且 content 非空（跳过 reasoning_content 和错误）
@@ -559,7 +565,7 @@ func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, que
 	fallbackCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	oai := data.NewDeepSeekOpenAi(fallbackCtx, aiConfigId)
+	oai := llmapi.NewDeepSeekOpenAi(fallbackCtx, aiConfigId)
 	if oai == nil {
 		logger.SugaredLogger.Errorf("feishu bot askAIFallback: create OpenAi instance failed, aiConfigId=%d", aiConfigId)
 		return ""
@@ -579,7 +585,7 @@ func (b *FeishuBot) askAIFallback(ctx context.Context, ai feishuBotAIConfig, que
 				logger.SugaredLogger.Errorf("panic in feishu bot askAIFallback goroutine: %v", r)
 			}
 		}()
-		data.AskAi(oai, fmt.Errorf("feishu bot fallback"), chatMsgs, ch, questionWithTime, false)
+		llmapi.AskAi(oai, fmt.Errorf("feishu bot fallback"), chatMsgs, ch, questionWithTime, false)
 	}()
 
 	var contentBuilder strings.Builder
@@ -944,7 +950,7 @@ func shouldReplyAsImage(content string) bool {
 // 完整链路：markdownToImage → uploadFeishuImage → sendImageReply。
 // 任一步骤失败立即返回 error，由调用方决定是否降级。
 func (b *FeishuBot) replyAsImage(messageID, markdownContent string) error {
-	imageBytes, err := data.MarkdownToImageBytes(markdownContent)
+	imageBytes, err := markdownapi.MarkdownToImageBytes(markdownContent)
 	if err != nil {
 		return fmt.Errorf("render markdown to image failed: %w", err)
 	}
@@ -1375,16 +1381,16 @@ func buildReplyCard(content string) string {
 // buildReplyCardWithTitle 构造带自定义标题的 interactive 卡片 JSON 2.0
 // 用于内容拆分时在标题中显示「（1/2）」「（2/2）」等续篇指示
 func buildReplyCardWithTitle(content, title string) string {
-	card := data.FeishuCard{
+	card := notify.FeishuCard{
 		Schema: "2.0",
-		Header: &data.FeishuHeader{
-			Title: data.FeishuHeaderText{
+		Header: &notify.FeishuHeader{
+			Title: notify.FeishuHeaderText{
 				Tag:     "plain_text",
 				Content: title,
 			},
 		},
-		Body: data.FeishuCardBody{
-			Elements: []data.FeishuElement{
+		Body: notify.FeishuCardBody{
+			Elements: []notify.FeishuElement{
 				{
 					Tag:     "markdown",
 					Content: content,

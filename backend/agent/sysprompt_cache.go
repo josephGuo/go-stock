@@ -7,7 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-stock/backend/data"
+	"go-stock/backend/data/assistant"
+	newsapi "go-stock/backend/data/news"
 	"go-stock/backend/logger"
 )
 
@@ -333,11 +334,11 @@ var (
 const marketStatusTTL = 30 * time.Second
 
 // getMarketStatusShortTTL 返回全球指数状态，30s TTL 缓存。
-// 缓存未命中时调用 data.NewMarketNewsApi().GlobalStockIndexesReadable(30)。
+// 缓存未命中时调用 newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30)。
 // 失败返回空字符串（不阻断主流程）。
 func getMarketStatusShortTTL() string {
 	if noSysPromptCache {
-		return strings.TrimSpace(data.NewMarketNewsApi().GlobalStockIndexesReadable(30))
+		return strings.TrimSpace(newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30))
 	}
 
 	marketStatusMu.Lock()
@@ -347,7 +348,7 @@ func getMarketStatusShortTTL() string {
 		return marketStatusCache
 	}
 
-	status := strings.TrimSpace(data.NewMarketNewsApi().GlobalStockIndexesReadable(30))
+	status := strings.TrimSpace(newsapi.NewMarketNewsApi().GlobalStockIndexesReadable(30))
 	marketStatusCache = status
 	marketStatusExpire = time.Now().Add(marketStatusTTL)
 	return status
@@ -386,7 +387,7 @@ func getCachedPromptTemplateWithVersion(id int) (string, int) {
 	}
 
 	if noSysPromptCache {
-		return data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+		return assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 	}
 
 	promptTemplateCacheMu.RLock()
@@ -396,7 +397,7 @@ func getCachedPromptTemplateWithVersion(id int) (string, int) {
 	}
 	promptTemplateCacheMu.RUnlock()
 
-	content, version := data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+	content, version := assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 
 	promptTemplateCacheMu.Lock()
 	promptTemplateCache[id] = promptTemplateEntry{
@@ -417,7 +418,7 @@ func getCachedPromptTemplateWithTokens(id int) (string, int) {
 	}
 
 	if noSysPromptCache {
-		s := data.NewPromptTemplateApi().GetPromptTemplateByID(id)
+		s := assistant.NewPromptTemplateApi().GetPromptTemplateByID(id)
 		return s, estimateTokens(s)
 	}
 
@@ -428,7 +429,7 @@ func getCachedPromptTemplateWithTokens(id int) (string, int) {
 	}
 	promptTemplateCacheMu.RUnlock()
 
-	content, version := data.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
+	content, version := assistant.NewPromptTemplateApi().GetPromptTemplateByIDWithVersion(id)
 	tokens := estimateTokens(content)
 
 	promptTemplateCacheMu.Lock()
