@@ -121,7 +121,9 @@ const formValue = ref({
   feishuPush: {
     enable: false,
     feishuRobot: '',
-    feishuSecret: ''
+    feishuSecret: '',
+    atMode: 'all',
+    atUsers: ''
   },
   feishuBot: {
     enable: false,
@@ -129,6 +131,9 @@ const formValue = ref({
     appSecret: '',
     aiConfigId: 0,
     sysPromptId: 0,
+    asrConfigId: 0,
+    allowMentionAll: false,
+    replyMode: 'auto',
     enableTools: true,
     thinking: false,
     memoryEnable: false,
@@ -290,7 +295,9 @@ onMounted(() => {
     formValue.value.feishuPush = {
       enable: res.feishuPushEnable,
       feishuRobot: res.feishuRobot,
-      feishuSecret: res.feishuSecret
+      feishuSecret: res.feishuSecret,
+      atMode: res.feishuAtMode || 'all',
+      atUsers: res.feishuAtUsers || ''
     }
     formValue.value.feishuBot = {
       enable: res.feishuBotEnable,
@@ -298,6 +305,9 @@ onMounted(() => {
       appSecret: res.feishuAppSecret || '',
       aiConfigId: res.feishuBotAiConfigId || 0,
       sysPromptId: res.feishuBotSysPromptId || 0,
+      asrConfigId: res.feishuBotAsrConfigId || 0,
+      allowMentionAll: res.feishuBotAllowMentionAll === true,
+      replyMode: res.feishuBotReplyMode || 'auto',
       enableTools: res.feishuBotEnableTools !== false,
       thinking: res.feishuBotThinking === true,
       memoryEnable: res.feishuBotMemoryEnable === true,
@@ -494,11 +504,16 @@ function saveConfig() {
     feishuPushEnable: formValue.value.feishuPush.enable,
     feishuRobot: formValue.value.feishuPush.feishuRobot,
     feishuSecret: formValue.value.feishuPush.feishuSecret,
+    feishuAtMode: formValue.value.feishuPush.atMode,
+    feishuAtUsers: formValue.value.feishuPush.atUsers,
     feishuBotEnable: formValue.value.feishuBot.enable,
     feishuAppId: formValue.value.feishuBot.appId,
     feishuAppSecret: formValue.value.feishuBot.appSecret,
     feishuBotAiConfigId: formValue.value.feishuBot.aiConfigId,
     feishuBotSysPromptId: formValue.value.feishuBot.sysPromptId,
+    feishuBotAsrConfigId: formValue.value.feishuBot.asrConfigId,
+    feishuBotAllowMentionAll: formValue.value.feishuBot.allowMentionAll,
+    feishuBotReplyMode: formValue.value.feishuBot.replyMode,
     feishuBotEnableTools: formValue.value.feishuBot.enableTools,
     feishuBotThinking: formValue.value.feishuBot.thinking,
     feishuBotMemoryEnable: formValue.value.feishuBot.memoryEnable,
@@ -648,6 +663,19 @@ function sendFeishuTestNotice() {
   }
   const secret = (formValue.value.feishuPush.feishuSecret || '').trim()
   let markdown = "### go-stock 飞书测试\n" + new Date()
+  // 与后端 buildFeishuAtMarks 一致：all(@所有人) / users(@指定成员) / none(不@)
+  const atMode = formValue.value.feishuPush.atMode || 'all'
+  let atMarks = ''
+  if (atMode === 'all') {
+    atMarks = '<at id=all></at>\n'
+  } else if (atMode === 'users') {
+    const ids = (formValue.value.feishuPush.atUsers || '')
+      .split(/[,，;；\s]+/)
+      .map(id => id.replace(/[<>]/g, '').trim())
+      .filter(Boolean)
+    atMarks = ids.map(id => `<at id=${id}></at>`).join('') + (ids.length ? '\n' : '')
+  }
+  markdown = atMarks + markdown
   // 飞书卡片 JSON 2.0 协议：schema="2.0" + body.elements + markdown 元素
   // 文档：https://open.feishu.cn/document/feishu-cards/card-json-v2-components/content-components/rich-text
   let msg = JSON.stringify({
@@ -664,7 +692,7 @@ function sendFeishuTestNotice() {
         elements: [
           {
             tag: "markdown",
-            content: '<at id=all></at>\n' + markdown
+            content: markdown
           }
         ]
       }
@@ -783,7 +811,9 @@ function importConfig() {
       formValue.value.feishuPush = {
         enable: config.feishuPushEnable,
         feishuRobot: config.feishuRobot,
-        feishuSecret: config.feishuSecret
+        feishuSecret: config.feishuSecret,
+        atMode: config.feishuAtMode || 'all',
+        atUsers: config.feishuAtUsers || ''
       }
       formValue.value.feishuBot = {
         enable: config.feishuBotEnable,
@@ -791,6 +821,9 @@ function importConfig() {
         appSecret: config.feishuAppSecret || '',
         aiConfigId: config.feishuBotAiConfigId || 0,
         sysPromptId: config.feishuBotSysPromptId || 0,
+        asrConfigId: config.feishuBotAsrConfigId || 0,
+        allowMentionAll: config.feishuBotAllowMentionAll === true,
+        replyMode: config.feishuBotReplyMode || 'auto',
         enableTools: config.feishuBotEnableTools !== false,
         thinking: config.feishuBotThinking === true,
         memoryEnable: config.feishuBotMemoryEnable === true,
@@ -1217,6 +1250,21 @@ function deletePrompt(ID) {
                        v-model:value="formValue.feishuPush.feishuSecret"/>
               <n-button type="primary" @click="sendFeishuTestNotice">发送测试通知</n-button>
             </n-form-item-gi>
+            <n-form-item-gi :span="8" v-if="formValue.feishuPush.enable" label="推送 @ 对象："
+                            path="feishuPush.atMode"
+                            title="all=@所有人（默认）；users=@指定成员（需填 open_id）；none=不@任何人。群里未开放@所有人或指定了无效成员时会自动去掉@标记重试发送">
+              <n-select v-model:value="formValue.feishuPush.atMode"
+                        :options="[
+                          {label: '@所有人（默认）', value: 'all'},
+                          {label: '@指定成员', value: 'users'},
+                          {label: '不 @ 任何人', value: 'none'}
+                        ]"/>
+            </n-form-item-gi>
+            <n-form-item-gi :span="14" v-if="formValue.feishuPush.enable && formValue.feishuPush.atMode === 'users'"
+                            label="被 @ 成员 open_id：" path="feishuPush.atUsers">
+              <n-input placeholder="填写群成员的 open_id（ou_xxx），多个用逗号、空格或换行分隔；仅对群成员生效"
+                       v-model:value="formValue.feishuPush.atUsers"/>
+            </n-form-item-gi>
 
           </n-grid>
         </n-card>
@@ -1259,6 +1307,35 @@ function deletePrompt(ID) {
               <n-select v-model:value="formValue.feishuBot.agentMode"
                         :options="agentModeOptions()"/>
             </n-form-item-gi>
+            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="回答形式"
+                            path="feishuBot.replyMode">
+              <n-select v-model:value="formValue.feishuBot.replyMode"
+                        :options="[
+                          {label: '智能自动（推荐）', value: 'auto'},
+                          {label: '始终图片', value: 'image'},
+                          {label: 'Markdown 卡片', value: 'card'}
+                        ]"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                自动按内容长短/表格选择；图片失败会自动降级为卡片
+              </n-text>
+            </n-form-item-gi>
+            <n-form-item-gi :span="8" v-if="formValue.feishuBot.enable" label="语音识别模型"
+                            path="feishuBot.asrConfigId">
+              <n-select v-model:value="formValue.feishuBot.asrConfigId"
+                        :options="aiConfigOptions()"
+                        clearable
+                        placeholder="不选则复用上方 AI 模型配置"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                语音消息需 OpenAI 兼容转录模型（如 whisper-1）
+              </n-text>
+            </n-form-item-gi>
+            <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="响应 @所有人"
+                            path="feishuBot.allowMentionAll">
+              <n-switch v-model:value="formValue.feishuBot.allowMentionAll"/>
+              <n-text depth="3" style="margin-left: 12px; font-size: 12px;">
+                默认关闭，仅显式 @机器人 才回复
+              </n-text>
+            </n-form-item-gi>
             <n-form-item-gi :span="6" v-if="formValue.feishuBot.enable" label="启用工具调用"
                             path="feishuBot.enableTools">
               <n-switch v-model:value="formValue.feishuBot.enableTools"/>
@@ -1300,8 +1377,9 @@ function deletePrompt(ID) {
                   1. 在飞书开放平台创建企业自建应用，获取 App ID 和 App Secret<br>
                   2. 启用「机器人」能力，添加事件订阅 im.message.receive_v1<br>
                   3. 事件订阅页选择「使用长连接接收事件」（无需公网 IP）<br>
-                  4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」<br>
+                  4. 应用需发布并通过审核；权限需添加「获取用户发给机器人的单聊消息」「获取群组中所有消息」或「获取用户在群组中@机器人的消息」，收发图片/语音还需「获取消息中的资源文件」<br>
                   5. 单聊直接回复；群聊需 @机器人才会回复；多轮对话记忆按 sessionID 自动隔离<br>
+                  6. 图片需在 AI 模型服务配置中开启「支持视觉理解」；语音需选择 OpenAI 兼容转录模型（接口：/v1/audio/transcriptions）<br>
                   文档：https://open.feishu.cn/document/server-side-sdk/golang-sdk-guide/handle-events
                 </div>
               </n-gradient-text>

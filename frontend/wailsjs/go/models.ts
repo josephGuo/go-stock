@@ -3280,6 +3280,8 @@ export namespace data {
 	    feishuPushEnable: boolean;
 	    feishuRobot: string;
 	    feishuSecret: string;
+	    feishuAtMode: string;
+	    feishuAtUsers: string;
 	    feishuBotEnable: boolean;
 	    feishuAppId: string;
 	    feishuAppSecret: string;
@@ -3289,6 +3291,9 @@ export namespace data {
 	    feishuBotThinking: boolean;
 	    feishuBotMemoryEnable: boolean;
 	    feishuBotAgentMode: string;
+	    feishuBotAsrConfigId: number;
+	    feishuBotAllowMentionAll: boolean;
+	    feishuBotReplyMode: string;
 	    updateBasicInfoOnStart: boolean;
 	    refreshInterval: number;
 	    openAiEnable: boolean;
@@ -3397,6 +3402,8 @@ export namespace data {
 	        this.feishuPushEnable = source["feishuPushEnable"];
 	        this.feishuRobot = source["feishuRobot"];
 	        this.feishuSecret = source["feishuSecret"];
+	        this.feishuAtMode = source["feishuAtMode"];
+	        this.feishuAtUsers = source["feishuAtUsers"];
 	        this.feishuBotEnable = source["feishuBotEnable"];
 	        this.feishuAppId = source["feishuAppId"];
 	        this.feishuAppSecret = source["feishuAppSecret"];
@@ -3406,6 +3413,9 @@ export namespace data {
 	        this.feishuBotThinking = source["feishuBotThinking"];
 	        this.feishuBotMemoryEnable = source["feishuBotMemoryEnable"];
 	        this.feishuBotAgentMode = source["feishuBotAgentMode"];
+	        this.feishuBotAsrConfigId = source["feishuBotAsrConfigId"];
+	        this.feishuBotAllowMentionAll = source["feishuBotAllowMentionAll"];
+	        this.feishuBotReplyMode = source["feishuBotReplyMode"];
 	        this.updateBasicInfoOnStart = source["updateBasicInfoOnStart"];
 	        this.refreshInterval = source["refreshInterval"];
 	        this.openAiEnable = source["openAiEnable"];

@@ -65,16 +65,28 @@ type Settings struct {
 	FeishuPushEnable bool   `json:"feishuPushEnable"`
 	FeishuRobot      string `json:"feishuRobot"`
 	FeishuSecret     string `json:"feishuSecret" gorm:"column:feishu_secret"`
+	// FeishuAtMode webhook 推送的 @ 对象：all(@所有人，缺省兼容旧行为) / users(@指定成员) / none(不@)
+	FeishuAtMode string `json:"feishuAtMode" gorm:"column:feishu_at_mode"`
+	// FeishuAtUsers @指定成员时的 open_id 列表，支持逗号/空格/分号/换行分隔
+	FeishuAtUsers string `json:"feishuAtUsers" gorm:"column:feishu_at_users"`
 	// 飞书应用机器人（接收消息+AI回复，长连接模式，与 FeishuPush 自定义机器人推送独立）
-	FeishuBotEnable        bool   `json:"feishuBotEnable"`
-	FeishuAppID            string `json:"feishuAppId" gorm:"column:feishu_app_id"`
-	FeishuAppSecret        string `json:"feishuAppSecret" gorm:"column:feishu_app_secret"`
-	FeishuBotAiConfigId    int    `json:"feishuBotAiConfigId" gorm:"column:feishu_bot_ai_config_id"`
-	FeishuBotSysPromptId   int    `json:"feishuBotSysPromptId" gorm:"column:feishu_bot_sys_prompt_id"`
-	FeishuBotEnableTools   bool   `json:"feishuBotEnableTools"`
-	FeishuBotThinking      bool   `json:"feishuBotThinking"`
-	FeishuBotMemoryEnable  bool   `json:"feishuBotMemoryEnable" gorm:"column:feishu_bot_memory_enable"`
-	FeishuBotAgentMode     string `json:"feishuBotAgentMode" gorm:"column:feishu_bot_agent_mode"`
+	FeishuBotEnable       bool   `json:"feishuBotEnable"`
+	FeishuAppID           string `json:"feishuAppId" gorm:"column:feishu_app_id"`
+	FeishuAppSecret       string `json:"feishuAppSecret" gorm:"column:feishu_app_secret"`
+	FeishuBotAiConfigId   int    `json:"feishuBotAiConfigId" gorm:"column:feishu_bot_ai_config_id"`
+	FeishuBotSysPromptId  int    `json:"feishuBotSysPromptId" gorm:"column:feishu_bot_sys_prompt_id"`
+	FeishuBotEnableTools  bool   `json:"feishuBotEnableTools"`
+	FeishuBotThinking     bool   `json:"feishuBotThinking"`
+	FeishuBotMemoryEnable bool   `json:"feishuBotMemoryEnable" gorm:"column:feishu_bot_memory_enable"`
+	FeishuBotAgentMode    string `json:"feishuBotAgentMode" gorm:"column:feishu_bot_agent_mode"`
+	// FeishuBotAsrConfigId 语音消息转录使用的 AI 模型配置 ID（OpenAI 兼容 /audio/transcriptions）。
+	// 0 表示复用 FeishuBotAiConfigId 对应的聊天模型配置；为空/不支持时语音消息会返回明确错误。
+	FeishuBotAsrConfigId int `json:"feishuBotAsrConfigId" gorm:"column:feishu_bot_asr_config_id"`
+	// FeishuBotAllowMentionAll 是否响应群里的 @所有人（广播 @）消息。
+	// 默认 false：@所有人不会触发机器人，避免群通知刷屏；显式 @机器人不受影响。
+	FeishuBotAllowMentionAll bool `json:"feishuBotAllowMentionAll" gorm:"column:feishu_bot_allow_mention_all"`
+	// FeishuBotReplyMode 飞书机器人回答形式：auto(自动，缺省兼容旧行为) / image(始终图片) / card(始终 markdown 卡片)
+	FeishuBotReplyMode     string `json:"feishuBotReplyMode" gorm:"column:feishu_bot_reply_mode"`
 	UpdateBasicInfoOnStart bool   `json:"updateBasicInfoOnStart"`
 	RefreshInterval        int64  `json:"refreshInterval"`
 	OpenAiEnable           bool   `json:"openAiEnable"`
@@ -452,6 +464,8 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_push_enable":            s.FeishuPushEnable,
 			"feishu_robot":                  s.FeishuRobot,
 			"feishu_secret":                 s.FeishuSecret,
+			"feishu_at_mode":                s.FeishuAtMode,
+			"feishu_at_users":               s.FeishuAtUsers,
 			"feishu_bot_enable":             s.FeishuBotEnable,
 			"feishu_app_id":                 s.FeishuAppID,
 			"feishu_app_secret":             s.FeishuAppSecret,
@@ -461,6 +475,9 @@ func UpdateConfig(s *SettingConfig) string {
 			"feishu_bot_thinking":           s.FeishuBotThinking,
 			"feishu_bot_memory_enable":      s.FeishuBotMemoryEnable,
 			"feishu_bot_agent_mode":         s.FeishuBotAgentMode,
+			"feishu_bot_asr_config_id":      s.FeishuBotAsrConfigId,
+			"feishu_bot_allow_mention_all":  s.FeishuBotAllowMentionAll,
+			"feishu_bot_reply_mode":         s.FeishuBotReplyMode,
 			"update_basic_info_on_start":    s.UpdateBasicInfoOnStart,
 			"refresh_interval":              s.RefreshInterval,
 			"open_ai_enable":                s.OpenAiEnable,
