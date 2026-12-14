@@ -1,12 +1,13 @@
 <script setup>
-import {AbortNewsAI, GetAiConfigs, GetConfig, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream, SaveImage, SaveNewsAIMarkdown, ShareText} from "../../wailsjs/go/main/App";
+import { GetConfig, SaveImage, SaveNewsAIMarkdown, ShareText } from '../../wailsjs/go/main/SystemService'
+import { AbortNewsAI, GetAiConfigs, GetNewsAIHistory, InterpretNewsFollowUpStream, InterpretNewsStream } from '../../wailsjs/go/main/AgentService';
 import {EventsOff, EventsOn} from '../../wailsjs/runtime'
 import html2canvas from "html2canvas";
 import {RefreshCircle, RefreshCircleSharp, RefreshOutline, SparklesOutline, StopCircleOutline} from "@vicons/ionicons5";
 import {computed, h, nextTick, onBeforeMount, onBeforeUnmount, onMounted,onUnmounted, ref, watch} from 'vue'
 import {useMessage} from 'naive-ui'
-import {MdPreview} from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css';
+import { AsyncMdPreview, AsyncMdEditor } from '../utils/mdEditorAsync'
+import { shareToDanmuChat } from '../utils/danmuShare'
 
 const { headerTitle,newsList } = defineProps({
   headerTitle: {
@@ -281,6 +282,11 @@ function saveNewsMarkdown() {
   })
 }
 
+// 分享到弹幕聊天室：发送完整解读 Markdown（含追问），发送结果由聊天室抽屉提示
+function shareNewsToDanmu() {
+  shareToDanmuChat(buildExportMarkdown())
+}
+
 // 导出图片：对解读内容区整体截图（含追问），展开父级滚动限制后恢复
 function saveNewsImage() {
   const element = aiContentRef.value
@@ -436,7 +442,7 @@ function shareNews() {
               <n-alert v-if="b.q" type="info" :bordered="false" style="padding: 6px 10px; font-size: 12.5px">
                 <b>追问：</b>{{ b.q }}
               </n-alert>
-              <MdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
+              <AsyncMdPreview :model-value="b.a" :theme="mdPreviewTheme" preview-theme="github"
                          :code-foldable="false" class="ai-news-md" style="background: transparent"/>
             </div>
           </div>
@@ -466,6 +472,9 @@ function shareNews() {
               </n-button>
               <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNews">
                 分享
+              </n-button>
+              <n-button size="small" type="info" :disabled="!aiModal.blocks.some(b => b.a) || aiStreamActive" @click="shareNewsToDanmu">
+                聊天室
               </n-button>
             </n-space>
             <n-space :size="8" :wrap="false">
