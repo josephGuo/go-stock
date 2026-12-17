@@ -169,11 +169,36 @@ const data = reactive({
   resultText: "Please enter your name below 👇",
   fullscreen: false,
   airesult: "",
+  // AI 思考过程（reasoning_content 增量），与正式输出 airesult 分离展示，不参与导出/入库
+  aithinking: "",
+  // 流式会话标志：从发起新ChatStream到收到DONE之间为true。
+  // newChatStream 事件守卫用它判断"是否本页发起的分析"，不能用 loading——
+  // loading 在收到首个增量时就会被置false（关闭加载动画），守卫会把后续所有增量连同DONE一起丢弃
+  aiStreaming: false,
   openAiEnable: false,
   loading: true,
   analysisStatus: "",
   darkTheme: false,
   changePercent: 0
+})
+// ===== AI 思考过程（参考K线AI分析布局）：默认折叠，展开后小区域自动滚动，实时预览最新一行 =====
+// 注意：必须在 data 声明之后——watch 注册时会立即求值 getter，放在 data 之前会触发 TDZ ReferenceError
+const aiThinkingExpanded = ref(false)
+const aiThinkingScrollRef = ref(null)
+const aiThinkingPreview = computed(() => {
+  const s = (data.aithinking || '').trimEnd()
+  if (!s) return ''
+  const idx = s.lastIndexOf('\n')
+  const line = (idx >= 0 ? s.slice(idx + 1) : s).trim()
+  return line.length > 80 ? line.slice(0, 80) + '…' : line
+})
+watch(() => data.aithinking, () => {
+  // 用 aiStreaming 判断会话中；loading 在首个增量时就已置false，用它会让滚动失效
+  if (!modalShow4.value || !aiThinkingExpanded.value || !data.aiStreaming) return
+  nextTick(() => {
+    const el = aiThinkingScrollRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
 })
 // —— 以下子模块从 stock.vue 拆分至 components/stock/ 目录（composables）——
 // gotdx 分时明细/成交明细弹窗
@@ -668,7 +693,11 @@ onBeforeMount(() => {
   })
 
   EventsOn("newChatStream", async (msg) => {
+    // 仅处理本页面发起的AI分析（流式会话中）；页面浏览历史结果等状态下收到的事件一律忽略
+    if (!data.aiStreaming) return
     if (msg === "DONE") {
+      // 流式会话结束
+      data.aiStreaming = false
       // 清除超时定时器
       if (aiAnalysisTimeout.value) {
         clearTimeout(aiAnalysisTimeout.value)
@@ -703,7 +732,8 @@ onBeforeMount(() => {
         data.airesult = data.airesult + msg.content
       }
       if (msg.reasoning_content) {
-        data.airesult = data.airesult + msg.reasoning_content
+        // 思考过程与正式输出分离：只进思考区，不进结果与导出/入库内容
+        data.aithinking = data.aithinking + msg.reasoning_content
       }
       if (msg.extraContent) {
         data.airesult = data.airesult + msg.extraContent
@@ -2104,6 +2134,18 @@ watch(modalShow6, (newVal) => {
 
   <n-modal transform-origin="center" v-model:show="modalShow4" preset="card" style="width: 800px;max-width: calc(100vw - 32px);"
            :title="'['+data.name+']AI分析'">
+    <!-- 思考过程：与正式输出分离；默认折叠显示最新一行，展开后小区域自动滚动；不参与导出/分享/入库 -->
+    <div v-if="data.aithinking" class="ai-think" :class="{ 'ai-think--dark': data.darkTheme }">
+      <div class="ai-think__head" @click="aiThinkingExpanded = !aiThinkingExpanded">
+        <n-flex :size="6" align="center" :wrap="false" style="flex: 1; min-width: 0">
+          <n-spin v-if="data.loading" :size="11" />
+          <span style="white-space: nowrap">💭 思考过程{{ data.loading ? '（输出中）' : '' }}</span>
+          <span v-if="aiThinkingPreview" class="ai-think__preview">{{ aiThinkingPreview }}</span>
+        </n-flex>
+        <span class="ai-think__toggle">{{ aiThinkingExpanded ? '收起 ▲' : '展开 ▼' }}</span>
+      </div>
+      <div v-show="aiThinkingExpanded" ref="aiThinkingScrollRef" class="ai-think__body">{{ data.aithinking }}</div>
+    </div>
     <n-spin size="small" :show="data.loading && !data.airesult">
       <AsyncMdEditor v-if="enableEditor" :toolbars="toolbars" ref="mdEditorRef" style="height: 440px;max-height: 60vh;text-align: left"
                 :modelValue="data.airesult" :theme="theme">
@@ -2422,5 +2464,60 @@ watch(modalShow6, (newVal) => {
 
 .tab-dragging {
   opacity: 0.5;
+}
+
+/* AI 思考过程折叠区（与K线AI分析同款）：默认一条实时预览，展开后小区域滚动；不参与导出/分享 */
+.ai-think {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.ai-think--dark {
+  border-color: #27272a;
+  background: #141414;
+}
+.ai-think__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  background: rgba(148, 163, 184, 0.08);
+  color: #64748b;
+}
+.ai-think--dark .ai-think__head {
+  color: #94a3b8;
+}
+.ai-think__toggle {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+  margin-left: 8px;
+}
+.ai-think__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+.ai-think__body {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.ai-think--dark .ai-think__body {
+  color: #94a3b8;
 }
 </style>
