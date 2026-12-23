@@ -132,11 +132,35 @@ func matchTemplateIDByContent(prompt, promptType string, minLen int) int {
 		if len(c) < minLen || len(c) <= bestLen {
 			continue
 		}
-		matched := strings.HasPrefix(s, c)
-		// 用户模板可能被技能激活块前置，允许模板内容从行首/空白边界开始。
-		if !matched && promptType == promptTemplateTypeUser {
-			if i := strings.Index(s, c); i > 0 && unicode.IsSpace(rune(s[i-1])) {
-				matched = true
+		// 快照正文可能被截断为 PromptSnapshotMaxLen 字符存储（prompt 快照瘦身）：
+		// 此时模板完整内容不在快照内，前缀匹配退化为比较两侧前 PromptSnapshotMaxLen
+		// 字符；短于阈值的快照未被截断，保持原语义（模板必须是快照的前缀）。
+		matched := false
+		if len([]rune(s)) < models.PromptSnapshotMaxLen {
+			matched = strings.HasPrefix(s, c)
+			// 用户模板可能被技能激活块前置，允许模板内容从行首/空白边界开始。
+			if !matched && promptType == promptTemplateTypeUser {
+				if i := strings.Index(s, c); i > 0 && unicode.IsSpace(rune(s[i-1])) {
+					matched = true
+				}
+			}
+		} else {
+			// 快照已达 PromptSnapshotMaxLen：两侧都钳到同一 rune 窗口再比较。
+			// 注意模板内容本身可能短于该窗口（历史短模板），切片前必须按各自长度钳制。
+			sc := []rune(s)
+			if len(sc) > models.PromptSnapshotMaxLen {
+				sc = sc[:models.PromptSnapshotMaxLen]
+			}
+			cc := []rune(c)
+			if len(cc) > models.PromptSnapshotMaxLen {
+				cc = cc[:models.PromptSnapshotMaxLen]
+			}
+			sWin, cWin := string(sc), string(cc)
+			matched = strings.HasPrefix(sWin, cWin)
+			if !matched && promptType == promptTemplateTypeUser {
+				if i := strings.Index(sWin, cWin); i > 0 && unicode.IsSpace(rune(sWin[i-1])) {
+					matched = true
+				}
 			}
 		}
 		if !matched {
